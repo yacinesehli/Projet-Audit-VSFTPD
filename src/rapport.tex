@@ -1,0 +1,232 @@
+\documentclass[11pt,a4paper]{report}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{tikz}          
+\usepackage{titlesec}       
+\usepackage{listings}       
+\usepackage{fontawesome5}   
+\usepackage{setspace}
+\definecolor{rose}{RGB}{102, 102, 255}
+\definecolor{zreq}{RGB}{0, 0, 138}
+\definecolor{hmer}{RGB}{122, 12, 0}
+\definecolor{zreqq}{RGB}{15, 0, 112}
+\definecolor{accentBlue}{RGB}{88, 101, 242}
+\definecolor{darkBg}{RGB}{20, 20, 30}       
+\definecolor{textGrey}{RGB}{80, 80, 80}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=accentBlue,
+    filecolor=magenta,      
+    urlcolor=accentBlue,
+    pdftitle={Exploitation Critique de VSFTPD},
+    pdfauthor={Yacine Sehli}
+}
+\lstdefinestyle{customc}{
+  basicstyle=\small\ttfamily, 
+  numbers=left,              
+  frame=single,              
+  rulecolor=\color{DarkBlue},
+  tabsize=2,                 
+  breaklines=true,           
+}
+\lstset{style=customc}
+
+\titleformat{\chapter}[hang]
+{\normalfont\huge\bfseries\color{darkBg}}{\thechapter.}{20pt}{\huge}
+
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning, shadows, fit}
+\begin{document}
+
+\begin{titlepage}
+    \thispagestyle{empty}
+    \begin{tikzpicture}[remember picture,overlay]
+        \fill[zreqq] (current page.south west) rectangle ([xshift=6cm]current page.north west);
+        
+        \fill[zreqq] ([xshift=6cm, yshift=-4cm]current page.north west) -- ([xshift=6cm]current page.north west) -- ([xshift=10cm]current page.north west) -- cycle;
+        
+        \node[opacity=0.1, text=white, rotate=90] at ([xshift=3cm, yshift=-10cm]current page.center) {\fontsize{80}{80}\selectfont SECURITY};
+    \end{tikzpicture}
+
+    \vspace*{3cm}
+    
+   
+    \hspace*{5cm} 
+    \begin{minipage}{0.7\textwidth}
+        \color{zreq}
+        \rule{\linewidth}{2pt}
+        \vspace{0.5cm}
+        
+        {\fontsize{30}{36}\selectfont \textbf{Exploitation Critique \\ \\ de VSFTPD}}
+        \vspace{0.5cm}
+        
+        \rule{\linewidth}{2pt}
+        
+        \vspace{1.5cm}
+        \color{darkBg}
+        \Large \textbf{Rapport d'Audit de Sécurité}
+        
+        \vspace{0.5cm}
+        \large \textit{Valider la faisabilité d'une compromission complète \\et obtenir le niveau de privilège root.}
+        
+        \vspace{6cm}
+        
+        \textbf{Auteur :} \\ \\
+        {\Large Yacine Sehli} \\ \\
+        \vspace{0.4cm}
+        \small Étudiant Cybersécurité
+        
+        \vspace{2cm}
+        \today
+    \end{minipage}
+\end{titlepage}
+
+\tableofcontents
+\thispagestyle{empty}
+\newpage
+\newpage
+\begin{abstract}
+\large \noindent Lors de mon analyse de la machine \textbf{Metasploitable 2}, j'ai découvert une faille très dangereuse cachée dans le service de transfert de fichiers (\textbf{FTP}). C'est ce qu'on appelle une "\textbf{\textit{Porte Dérobée}}". En profitant de cette faiblesse, j'ai réussi à obtenir les droits "\textbf{\textit{root}}", ce qui signifie que je suis devenu l'administrateur absolu de la machine avec un contrôle total. Dans ce rapport, je vais vous expliquer exactement comment j'ai réussi cette intrusion et je vous donnerai mes conseils pour corriger ce problème de sécurité immédiatement.
+\end{abstract}
+
+\newpage
+
+\chapter{\textcolor{hmer}{Phase 1 : Préparation \& Reconnaissance}}
+
+\section{\textcolor{zreq}{Méthodologie d'Audit}}
+J'ai réalisé ce test de sécurité en utilisant la méthode de la "\textbf{\textit{Boîte Grise}}".\\
+Pour vous donner une image, imaginez que je suis un pirate informatique qui connaît une partie du système cible, mais pas l'accès complet.
+\begin{itemize}
+    \item Je savais que la cible était une machine virtuelle appelée \textbf{Metasploitable 2}.
+    \item Cependant, \textbf{je n'avais aucun mot de passe ni identifiant valide} pour y entrer au début de l'audit.
+\end{itemize}
+Cette approche est très utile, car elle imite une attaque interne réelle, par exemple un employé qui a des informations de base sur l'entreprise (comme l'adresse IP de certains serveurs), mais qui tente d'accéder à des zones ultra-protégées.
+
+\section{\textcolor{zreq}{Configuration du Laboratoire Virtuel}}
+
+Le test a été effectué dans un environnement contrôlé et isolé. Les machines virtuelles sont configurées sur un \textbf{Réseau Hôte Seulement} (\textit{Host-Only}) pour éviter toute exposition externe.
+\vspace{0.5cm}
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.7\textwidth]{Screenshot_6.png}
+    \caption{Preuve de la Configuration Réseau Host-Only pour l'isolation.}
+\end{figure}
+\vspace{1cm}
+\section{\textcolor{zreq}{Scan et Identification de la Cible avec \textbf{Nmap}}}
+
+\subsection{Contexte de la Cible}
+La cible est une machine virtuelle Linux "\textbf{\textit{Metasploitable 2}}" avec l'adresse IP \texttt{192.168.56.101} . L'objectif est de simuler une intrusion interne.
+
+\subsection{Identification des Ports et Services}
+Le scan Nmap a clairement révélé la présence du service FTP (\textbf{Port 21}) et a identifié la version incriminée : \textbf{VSFTPD 2.3.4.}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.9\textwidth]{Screenshot_7.png}
+    \caption{Résultat du scan Nmap montrant VSFTPD 2.3.4 comme service vulnérable.}
+\end{figure}
+
+\newpage
+\chapter{\textcolor{hmer}{Phase 2 : Exploitation}}
+
+\section{\textcolor{zreq}{Sélection et Configuration de l'Exploit}}
+
+Nous avons chargé le module d'exploitation \texttt{unix/ftp/vsftpd\_234\_backdoor} dans la console Metasploit et défini l'adresse IP de la cible.
+
+\begin{lstlisting}[caption={Configuration de l'Exploit dans msfconsole}]
+msf > use exploit/unix/ftp/vsftpd_234_backdoor
+msf exploit(...) > set RHOSTS 192.168.56.101
+msf exploit(...) > exploit
+\end{lstlisting}
+
+\section{\textcolor{zreq}{Établissement du Shell de Commande}}
+
+L'exécution a réussi à exploiter la vulnérabilité et à générer un shell de commande (\textit{Found shell}).
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.9\textwidth]{Screenshot_1.png}
+    \caption{Lancement de l'exploit et identification du shell de commande ouvert.}
+\end{figure}
+
+\newpage
+
+\chapter{\textcolor{hmer}{Phase 3 : Post-Exploitation et Preuve d'Accès}}
+
+\section{\textcolor{zreq}{Obtention du Privilège Root}}
+
+L'accès a été établi par la commande \texttt{sessions -i 1} et le niveau de privilège a été vérifié par \texttt{whoami}.
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.9\textwidth]{Screenshot_2.png}
+    \caption{Preuve de l'élévation des privilèges au niveau \textbf{root}.}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Résultat :} La commande a retourné \textbf{root}, confirmant le succès de l'élévation des privilèges.
+\end{itemize}
+
+\section{\textcolor{zreq}{Preuve de Contrôle du Système}}
+Une fois l'accès \texttt{root} obtenu, la navigation dans le système (commande \texttt{ls -la}) est possible.
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.9\textwidth]{Screenshot_3.png}
+    \caption{Exploration du système cible après obtention du shell root.}
+\end{figure}
+
+\section{\textcolor{zreq}{Extraction d'Informations Critiques}}
+
+\subsubsection{Vérification du Binaire VSFTPD}
+Exécution de la commande sur la cible pour confirmer la version :
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=1\textwidth]{Screenshot_8.png}
+    \caption{Confirmation directe de la version vulnérable : \textbf{VSFTPD 2.3.4}.}
+\end{figure}
+
+\subsubsection{Accès aux Identifiants et Comptes Locaux}
+Accès et lecture du fichier des identifiants utilisateurs du système (\texttt{/etc/passwd}).
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.8\textwidth]{Screenshot_4.png}
+    \caption{Accès réussi aux identifiants via \texttt{cat /etc/passwd}.}
+\end{figure}
+
+\chapter{\textcolor{hmer}{Gestion des Risques et Conclusion}}
+
+\section{\textcolor{zreq}{Évaluation du Risque}}
+
+J'ai classé le niveau de risque de cette vulnérabilité comme \textbf{Critique}.\\
+  l'exploitation était très simple à réaliser, elle m'a permis d'obtenir immédiatement le privilège "\textbf{\textit{root}}"\\
+En clair, si j'ai réussi cela si facilement, n'importe quel \textbf{pirate} pourrait le faire. Par conséquent, je ne dois absolument pas connecter cette machine à un réseau de production ou à Internet, car elle pourrait être compromise à tout moment.
+
+\section{\textcolor{zreq}{Recommandations Détaillées}}
+
+\subsection{Atténuation de la Vulnérabilité VSFTPD}
+\begin{enumerate}
+    \item \textbf{Mise à Jour :} Mettre à jour immédiatement le service \textbf{VSFTPD} vers la version 2.3.5 ou toute version plus récente. La version 2.3.4 (liée à \texttt{CVE-2011-2523}) doit être retirée du service.
+    \item \textbf{Désactivation :} Si le service FTP n'est pas essentiel, il doit être désactivé par défaut.
+\end{enumerate}
+
+\subsection{Durcissement du Système Général}
+\begin{enumerate}
+    \setcounter{enumi}{2}
+    \item \textbf{Sécurité du Périmètre :} Pour éviter d'autres intrusions, je dois désactiver ou bloquer tous les services dont je n'ai pas besoin sur la machine (comme Telnet, RSH, Rlogin ou MySQL).\\
+    Chaque service actif (comme un port ouvert) est une porte potentielle que les attaquants peuvent essayer d'ouvrir. Si un service n'est pas essentiel, je le ferme pour le rendre invisible.
+    \item \textbf{Gestion des Comptes :} Après l'audit, je dois renforcer l'accès à la machine :\\
+    \begin{itemize}
+        \item \textbf{Comptes Inutiles :} Je supprime ou je verrouille immédiatement tous les comptes utilisateurs par défaut que je n'utilise jamais (comme le compte \texttt{msfadmin} que j'ai vu dans le fichier \texttt{/etc/passwd}). Ces comptes par défaut sont souvent les premières cibles des pirates.
+        \item \textbf{Mots de Passe :} J'applique une \textbf{politique de mot de passe forte}. Cela signifie utiliser des mots de passe longs, complexes et uniques pour tous les utilisateurs restants, y compris l'administrateur, afin de rendre les attaques par force brute (tentatives multiples) beaucoup plus difficiles.
+    \end{itemize}
+\end{enumerate}
+
+\end{document}
